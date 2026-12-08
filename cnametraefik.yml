@@ -1,11 +1,13 @@
 ---
 # Adds a DNS CNAME (-> pvetraefik.home) and a DHCP static mapping on VyOS,
-# then commits and saves.
+# commits and saves, then writes a Traefik route to
+# /etc/traefik/conf/<host>.yaml on the traefik host.
 #
 # Semaphore survey variables (Template -> Survey Variables, all required):
 #   host  - hostname, e.g. grafana
 #   ip    - IP address in 192.168.70.0/24, e.g. 192.168.70.50
 #   mac   - MAC address, e.g. BC:24:11:AA:BB:CC
+#   dstport - backend port Traefik forwards to, e.g. 3000
 #
 # Semaphore Variable Group -> Extra variables (JSON):
 #   {
@@ -49,10 +51,13 @@
           - ip is defined and ip is match('^\d{1,3}(\.\d{1,3}){3}$')
           - ip.startswith(dhcp_prefix)
           - mac is defined and mac is match('^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$')
+          - dstport is defined and (dstport | string) is match('^[0-9]{1,5}$')
+          - dstport | int >= 1 and dstport | int <= 65535
         fail_msg: >-
           Bad input: host='{{ host | default('') }}' ip='{{ ip | default('') }}'
-          mac='{{ mac | default('') }}'. Host must be letters/digits/hyphens,
-          IP must be in {{ dhcp_subnet }}, MAC like bc:24:11:aa:bb:cc.
+          mac='{{ mac | default('') }}' dstport='{{ dstport | default('') }}'.
+          Host must be letters/digits/hyphens, IP must be in {{ dhcp_subnet }},
+          MAC like bc:24:11:aa:bb:cc, port 1-65535.
         quiet: true
 
     - name: Normalise input
@@ -68,3 +73,23 @@
           - set service dhcp-server shared-network-name {{ dhcp_network }} subnet {{ dhcp_subnet }} static-mapping {{ vyos_host }} ip-address {{ vyos_ip }}
           - set service dhcp-server shared-network-name {{ dhcp_network }} subnet {{ dhcp_subnet }} static-mapping {{ vyos_host }} mac {{ vyos_mac }}
         save: true
+
+- name: Traefik route for the new host
+  hosts: traefik
+  gather_facts: false
+  become: true
+
+  vars:
+    traefik_conf_dir: /etc/traefik/conf
+
+  tasks:
+    - name: Write dynamic config
+      ansible.builtin.template:
+        src: templates/traefik-router.yaml.j2
+        dest: "{{ traefik_conf_dir }}/{{ route_host }}.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        route_host: "{{ host | trim | lower }}"
+        route_ip: "{{ ip | trim }}"

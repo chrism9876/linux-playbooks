@@ -1,0 +1,15 @@
+# Managed by Ansible - changes will be overwritten
+http:
+  routers:
+    {{ route_host }}-router:
+      rule: Host(`{{ route_host }}.{{ dns_domain }}`)
+      service: {{ route_host }}
+      entryPoints:
+        - websecure
+      tls:
+        certresolver: production
+  services:
+    {{ route_host }}:
+      loadBalancer:
+        servers:
+          - url: "http://{{ route_ip }}:{{ dstport | int }}"
