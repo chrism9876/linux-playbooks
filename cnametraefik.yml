@@ -97,8 +97,22 @@
         route_ip: "{{ ip | trim }}"
       notify: Restart Traefik
 
+  # Stop then start (same as `service traefik stop` / `service traefik start`)
+  # rather than a single restart, which can hang. Each step is given at most
+  # 2 minutes so a stuck service fails the task instead of hanging the run.
   handlers:
-    - name: Restart Traefik
-      ansible.builtin.systemd_service:
+    - name: Stop Traefik
+      ansible.builtin.service:
         name: "{{ traefik_service }}"
-        state: restarted
+        state: stopped
+      async: 120
+      poll: 5
+      listen: Restart Traefik
+
+    - name: Start Traefik
+      ansible.builtin.service:
+        name: "{{ traefik_service }}"
+        state: started
+      async: 120
+      poll: 5
+      listen: Restart Traefik
