@@ -1,7 +1,8 @@
 ---
 # Adds a DNS CNAME (-> pvetraefik.home) and a DHCP static mapping on VyOS,
 # commits and saves, then writes a Traefik route to
-# /etc/traefik/conf/<host>.yaml on the traefik host.
+# /etc/traefik/conf/<host>.yaml on the traefik host and restarts Traefik
+# if that file changed.
 #
 # Semaphore survey variables (Template -> Survey Variables, all required):
 #   host  - hostname, e.g. grafana
@@ -81,6 +82,7 @@
 
   vars:
     traefik_conf_dir: /etc/traefik/conf
+    traefik_service: traefik
 
   tasks:
     - name: Write dynamic config
@@ -93,3 +95,10 @@
       vars:
         route_host: "{{ host | trim | lower }}"
         route_ip: "{{ ip | trim }}"
+      notify: Restart Traefik
+
+  handlers:
+    - name: Restart Traefik
+      ansible.builtin.systemd_service:
+        name: "{{ traefik_service }}"
+        state: restarted
